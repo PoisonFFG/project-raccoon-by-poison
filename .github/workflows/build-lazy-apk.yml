@@ -37,6 +37,21 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
           df -h
 
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Inject fresh Vulkan Headers into build
+        run: |
+          git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git third_party/vulkan-headers
+          sed -i 's|cmake |cmake -DCMAKE_CXX_FLAGS="-isystem $(pwd)/third_party/vulkan-headers/include" -DCMAKE_C_FLAGS="-isystem $(pwd)/third_party/vulkan-headers/include" |g' tools/build.sh tools/build_android_so.sh
+
+      - name: Build clean-room Lazy JIT APK
+        run: |
+          chmod +x build.sh tools/build.sh tools/build_android_so.sh tools/fetch_deps.sh
+
+
       - name: Build clean-room Lazy JIT APK
         run: |
           chmod +x build.sh tools/build.sh tools/build_android_so.sh tools/fetch_deps.sh
