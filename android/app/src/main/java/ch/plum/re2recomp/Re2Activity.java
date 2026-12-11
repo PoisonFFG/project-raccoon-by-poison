@@ -197,6 +197,12 @@ public class Re2Activity extends SDLActivity {
         nativeSetenv("HP_TBDR_SAFE", tbdrSafe ? "1" : "0");
         nativeSetenv("RE2_DXVK_BACKEND", dxvkVer != null ? dxvkVer : "1.9.2");
         nativeSetenv("RE2_DXVK_ASYNC", dxvkAsync != null ? dxvkAsync : "gpl_async");
+        if ("custom".equals(dxvkVer) && in != null && in.hasExtra("dxvk_custom_lib")) {
+            nativeSetenv("RE2_DXVK_CUSTOM_LIB", in.getStringExtra("dxvk_custom_lib"));
+            nativeSetenv("RE2_DXVK_CUSTOM_ID", in.getStringExtra("dxvk_custom_id"));
+        } else {
+            nativeSetenv("RE2_DXVK_CUSTOM_LIB", "");
+        }
         if (vramMb != null && !vramMb.isEmpty() && !"auto".equals(vramMb)) nativeSetenv("W64_VRAM_MB", vramMb);
         else nativeSetenv("W64_VRAM_MB", "");
         nativeSetenv("RE2_RUMBLE_MODE", String.valueOf(rumbleMode));

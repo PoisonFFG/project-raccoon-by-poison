@@ -31,6 +31,7 @@ const char *re2GetVulkanDriverSummary(void);
 const char *re2GetDetectedGpu(void);
 int hp_dxvk_load_backend(const char *ver, const char *userdir, void *vk_gipa);
 const char *hp_dxvk_backend_name(void);
+int hp_dxvk_is_custom(void);
 void w64_user32_set_screen(int w, int h);
 void w64_user32_set_hz(int hz);
 volatile int g_w64_paused = 0;
@@ -765,11 +766,16 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
         w64_log("[android] FATAL: failed to load any DXVK backend");
         return 1;
     }
-    int is_dxvk_269 = (strstr(hp_dxvk_backend_name(), "2.6") != NULL);
+    int is_custom_dxvk = hp_dxvk_is_custom();
+    /* Custom plugins are treated as DXVK 2.x (GPL/async options) unless their reported name starts with "1.". */
+    int is_dxvk_269 = is_custom_dxvk ? (strncmp(hp_dxvk_backend_name(), "1.", 2) != 0)
+                                     : (strstr(hp_dxvk_backend_name(), "2.6") != NULL);
     if (is_dxvk_269) {
-        /* Isolate DXVK 2.6.9 state/pipeline cache so switching back and forth with 1.9.2 never thrashes caches. */
+        /* Isolate DXVK 2.x state/pipeline cache so switching back and forth with 1.9.2 never thrashes caches. */
         char c269[1200];
-        snprintf(c269, sizeof c269, "%s/dxvk269_cache", w64_userdir);
+        const char *cid = getenv("RE2_DXVK_CUSTOM_ID");
+        if (is_custom_dxvk && cid && *cid) snprintf(c269, sizeof c269, "%s/dxvkc_%s_cache", w64_userdir, cid);
+        else snprintf(c269, sizeof c269, "%s/dxvk269_cache", w64_userdir);
         mkdirs(c269);
         setenv("DXVK_STATE_CACHE_PATH", c269, 1);
     }

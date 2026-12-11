@@ -37,7 +37,7 @@ import java.util.Locale;
  * (Auto / Bundled Turnip / System / Custom .zip/.so), saves, presets, and launches the game.
  */
 public class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4;
+    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_DRIVER = 3, EXPORT_LOG = 4, PICK_DXVK = 5;
     static final String PREFS = "re2recomp";
     static final String PREF_RES = "res_mode";     // 540 | 720 | 900 | 1080 | native
     static final String PREF_PRESET = "gfx_preset"; // low | balanced | high
@@ -66,7 +66,7 @@ public class Launcher extends Activity {
     private Button play, importBtn, packBtn, cancelBtn;
     private Button presetBtn, resBtn, fpsBtn, touchBtn, drvBtn, importDrvBtn, removeDrvBtn, clearJitBtn, copyLogBtn, exportLogBtn;
     private Button hudBtn, turboBtn, perfLogBtn, cpuBtn, shaderBtn, aspectBtn, interlacedBtn, gpuProfBtn, frameQueueBtn, tbdrSafeBtn;
-    private Button dxvkBtn, asyncBtn, vramBtn, rumbleBtn;
+    private Button dxvkBtn, asyncBtn, vramBtn, rumbleBtn, importDxvkBtn;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -280,7 +280,10 @@ public class Launcher extends Activity {
         tbdrSafeBtn.setText(getString(R.string.setting_tbdr_safe, getString(tbdrSafe ? R.string.opt_on : R.string.opt_off)));
 
         String dxvkVer = p.getString(PREF_DXVK_VER, "1.9.2");
-        dxvkBtn.setText(getString(R.string.setting_dxvk, getString("2.6.9".equals(dxvkVer) ? R.string.dxvk_269 : R.string.dxvk_192)));
+        DxvkManager.CustomDxvk cdx = DxvkManager.find(this, dxvkVer);
+        String dxvkLabel = cdx != null ? ("Custom: " + cdx.name)
+                : getString("2.6.9".equals(dxvkVer) ? R.string.dxvk_269 : R.string.dxvk_192);
+        dxvkBtn.setText(getString(R.string.setting_dxvk, dxvkLabel));
 
         String asyncMode = p.getString(PREF_DXVK_ASYNC, "gpl_async");
         int aStr = R.string.async_gpl;
@@ -772,7 +775,12 @@ public class Launcher extends Activity {
         dxvkBtn.setOnClickListener(v -> {
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             String cur = p.getString(PREF_DXVK_VER, "1.9.2");
-            String next = "2.6.9".equals(cur) ? "1.9.2" : "2.6.9";
+            List<String> vers = new ArrayList<>();
+            vers.add("1.9.2");
+            vers.add("2.6.9");
+            for (DxvkManager.CustomDxvk d : DxvkManager.list(this)) vers.add(DxvkManager.CUSTOM_PREFIX + d.id);
+            int vi = vers.indexOf(cur);
+            String next = vers.get((vi + 1) % vers.size());
             p.edit().putString(PREF_DXVK_VER, next).apply();
             updateSettingButtons();
         });
@@ -806,6 +814,15 @@ public class Launcher extends Activity {
         settingsRow7.addView(vramBtn, wp);
         settingsRow7.addView(rumbleBtn, wp);
         col.addView(settingsRow7);
+
+        LinearLayout settingsRow8 = new LinearLayout(this);
+        settingsRow8.setOrientation(LinearLayout.HORIZONTAL);
+        settingsRow8.setPadding(0, dp(6), 0, 0);
+        importDxvkBtn = new Button(this);
+        importDxvkBtn.setText("Import DXVK (.so / .zip)");
+        importDxvkBtn.setOnClickListener(v -> pickDxvk());
+        settingsRow8.addView(importDxvkBtn, wp);
+        col.addView(settingsRow8);
         updateSettingButtons();
 
         LinearLayout toolsRow = new LinearLayout(this);
@@ -818,6 +835,8 @@ public class Launcher extends Activity {
                 deleteRecursive(jitCacheDir(this));
                 deleteRecursive(new File(u, "dxvk_cache"));
                 deleteRecursive(new File(u, "dxvk269_cache"));
+                File[] cc = u.listFiles((dir, n) -> n.startsWith("dxvkc_"));
+                if (cc != null) for (File c : cc) deleteRecursive(c);
                 deleteRecursive(new File(u, "mesa_cache"));
                 deleteRecursive(new File(getCacheDir(), "mesa_cache"));
                 new File(u, "app_process64.dxvk-cache").delete();
@@ -957,6 +976,12 @@ public class Launcher extends Activity {
         String overrideDxvk = getIntent() != null ? getIntent().getStringExtra("dxvk_ver") : null;
         i.putExtra("dxvk_ver", overrideDxvk != null ? overrideDxvk : p.getString(PREF_DXVK_VER, "1.9.2"));
         i.putExtra("dxvk_async", p.getString(PREF_DXVK_ASYNC, "gpl_async"));
+        DxvkManager.CustomDxvk cdx = DxvkManager.find(this, p.getString(PREF_DXVK_VER, "1.9.2"));
+        if (cdx != null && overrideDxvk == null) {
+            i.putExtra("dxvk_ver", "custom");
+            i.putExtra("dxvk_custom_lib", cdx.libPath);
+            i.putExtra("dxvk_custom_id", cdx.id);
+        }
         i.putExtra("vram_mb", p.getString(PREF_VRAM_MB, "auto"));
         i.putExtra("rumble_mode", p.getInt(PREF_RUMBLE, 3));
         i.putExtra("mouse_sens", p.getFloat(PREF_MOUSE_SENS, 1.0f));
@@ -987,6 +1012,13 @@ public class Launcher extends Activity {
         startActivityForResult(i, PICK_DRIVER);
     }
 
+    private void pickDxvk() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, PICK_DXVK);
+    }
+
     private void pickFolder() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         startActivityForResult(i, PICK_FOLDER);
@@ -1010,6 +1042,23 @@ public class Launcher extends Activity {
                     ui.post(() -> status.setText(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage()))));
                 }
             }, "log-export").start();
+            return;
+        }
+        if (req == PICK_DXVK && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            new Thread(() -> {
+                try {
+                    DxvkManager.CustomDxvk d = DxvkManager.importUri(this, uri);
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString(PREF_DXVK_VER, DxvkManager.CUSTOM_PREFIX + d.id).apply();
+                    ui.post(() -> {
+                        updateSettingButtons();
+                        status.setText("Custom DXVK imported: " + d.name);
+                    });
+                } catch (Exception e) {
+                    ui.post(() -> status.setText("DXVK import failed: " + e.getMessage()));
+                }
+            }, "dxvk-import").start();
             return;
         }
         if (req == PICK_DRIVER && res == RESULT_OK && data != null && data.getData() != null) {

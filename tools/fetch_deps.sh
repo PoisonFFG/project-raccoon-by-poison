@@ -47,4 +47,11 @@ if [ ! -f turnip/libvulkan_turnip.so ]; then
   rm -f "$TMPZIP"
 fi
 
+# stb_vorbis v1.22 (public domain / MIT) used by runtime/src/vorbis.c
+if [ ! -s stb/stb_vorbis.c ]; then
+  echo "fetch stb_vorbis"
+  mkdir -p stb
+  curl -fsSL -o stb/stb_vorbis.c https://raw.githubusercontent.com/nothings/stb/master/stb_vorbis.c
+fi
+
 echo "third_party ready"

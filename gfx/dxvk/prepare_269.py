@@ -19,6 +19,23 @@ dst.mkdir(parents=True)
 for sub in ("include", "src"):
     shutil.copytree(src / sub, dst / sub, symlinks=True)
 
+# 0. The gplall tree can lack the non-Windows D3D/DXGI headers (d3dcommon.h, ...) that
+#    include/native/{windows,directx} are supposed to provide: borrow missing ones from dxvk-native.
+nat_dst = dst / "include" / "native"
+nat_src = src.parent / "dxvk-native" / "include" / "native"
+if not (nat_dst / "directx" / "d3dcommon.h").is_file() and nat_src.is_dir():
+    n_h = 0
+    for f in nat_src.rglob("*"):
+        if f.is_file():
+            t = nat_dst / f.relative_to(nat_src)
+            if not t.exists():
+                t.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, t)
+                n_h += 1
+    print(f"[dxvk-269] copied {n_h} missing native headers from dxvk-native")
+if not (nat_dst / "directx" / "d3dcommon.h").is_file():
+    sys.exit("prepare_269.py: d3dcommon.h not found in gplall or dxvk-native include/native/directx")
+
 def replace(rel, old, new, optional=False):
     p = dst / rel
     t = p.read_text()

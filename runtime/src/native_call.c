@@ -26,6 +26,7 @@
 #ifdef __ANDROID__
 static const hp_dxvk_backend_t *g_dxvk = NULL;
 static void *g_dxvk_dl = NULL;
+static int g_dxvk_custom = 0;
 static uint64_t g_dxvk_code_lo, g_dxvk_code_hi, g_dxvk_img_lo, g_dxvk_img_hi;
 
 int w64_user32_mode(int i, int *w, int *h);
@@ -121,7 +122,20 @@ int hp_dxvk_load_backend(const char *ver, const char *userdir, void *vk_gipa)
     const char *first = want_269 ? "libhp_dxvk_269.so" : "libhp_dxvk_192.so";
     const char *fallback = want_269 ? "libhp_dxvk_192.so" : NULL;
 
-    g_dxvk_dl = dlopen(first, RTLD_NOW | RTLD_LOCAL);
+    /* User-imported backend plugin (absolute path); falls back to the built-in ones on any failure. */
+    const char *custom_lib = getenv("RE2_DXVK_CUSTOM_LIB");
+    if (ver && strcmp(ver, "custom") == 0 && custom_lib && *custom_lib) {
+        g_dxvk_dl = dlopen(custom_lib, RTLD_NOW | RTLD_LOCAL);
+        if (g_dxvk_dl) {
+            hp_dxvk_get_backend_fn cf = (hp_dxvk_get_backend_fn)dlsym(g_dxvk_dl, "hp_dxvk_get_backend");
+            if (cf && cf()) g_dxvk_custom = 1;
+            else { w64_log("[dxvk-loader] custom plugin has no hp_dxvk_get_backend, ignoring"); dlclose(g_dxvk_dl); g_dxvk_dl = NULL; }
+        } else {
+            w64_log("[dxvk-loader] custom plugin %s failed: %s", custom_lib, dlerror());
+        }
+        if (!g_dxvk_dl) { first = "libhp_dxvk_269.so"; fallback = "libhp_dxvk_192.so"; }
+    }
+    if (!g_dxvk_dl) g_dxvk_dl = dlopen(first, RTLD_NOW | RTLD_LOCAL);
     if (!g_dxvk_dl) {
         w64_log("[dxvk-loader] failed to load %s: %s", first, dlerror());
         if (fallback) {
@@ -158,6 +172,7 @@ int hp_dxvk_load_backend(const char *ver, const char *userdir, void *vk_gipa)
     return 0;
 }
 
+int hp_dxvk_is_custom(void) { return g_dxvk_custom; }
 const char *hp_dxvk_backend_name(void) { return (g_dxvk && g_dxvk->name) ? g_dxvk->name : "unloaded"; }
 void *hp_wsi_set_window(void *anw) { return g_dxvk ? g_dxvk->wsi_set_window(anw) : NULL; }
 int hp_wsi_has_window(void) { return g_dxvk ? g_dxvk->wsi_has_window() : 0; }
